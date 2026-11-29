@@ -47,7 +47,8 @@ python3 "$T" labels  --tex /app/work/main.tex --bib /app/work/refs.bib
 ```
 
 - `init` 读真实 `case.json`，原样回填 `case_id` 与 `output_contract` 全部字段，先写 `status: partial` 的 `result.json` 骨架；**空占位不是答案**，后续必须按正文流程填实。
-- `check` 在无 LaTeX 环境时也能静态检出环境未闭合、花括号失衡、tabular 列数不符、重复 `\label`、悬空 `\cite`/`ef`、中文缺 ctex；`labels` 导出引用对照表。静态通过并不等于编译通过，**没有真实编译日志就不能写 `compile_success: pass`**。
+- `check` 在无 LaTeX 环境时也能静态检出环境未闭合、花括号失衡、tabular 列数不符、重复 `\label`、悬空 `\cite`/`
+ef`、中文缺 ctex；`labels` 导出引用对照表。静态通过并不等于编译通过，**没有真实编译日志就不能写 `compile_success: pass`**。
 - 静态告警需人工判读：模板专用命令、第三方宏包命令可能误报；只有确认是真错误才改动源码，误报写进 `change_log`，不要为了消警删除模板必填项。
 - 脚本不可用或输入无 `.tex` 时，按正文流程手工产出同样字段，`status: partial` 并在 `uncertainties` 写明降级原因；不得编造脚本输出或编译日志。
 
@@ -200,6 +201,18 @@ python3 "$T" labels  --tex /app/work/main.tex --bib /app/work/refs.bib
 写出 `/app/output/result.json` 与全部可编辑产物，确认：`case_id` 已回填、`output_contract` 字段齐全、`latex_artifacts` 中路径真实存在、`build_manifest` 记录引擎/模板/宏包/字体/命令与轮次、`uncertainties` 与 `change_log` 如实填写。最终答复只做简要说明，详细证据留在产物中。
 
 
+
+### 第 7 步：交付前自检（必跑，最后一步）
+
+全部产物写完后**再跑一次自检**，逐项核对：合同字段是否齐全、case_id 是否与输入一致、status 是否与实际内容相符（有未解决项却写 success 会被判失真）、result.json 里引用的 `/app/output` 文件是否真的写出、计数分子有没有大于分母、条目锚点是否齐。
+
+```bash
+python3 /skills/weekly-skill/resources/scripts/selfcheck.py \
+  --result /app/output/result.json --contract /input/case.json --out /app/output
+cat /app/output/self_audit.md
+```
+
+`self_audit.json` 的 `ready=false` 时必须处理：**fail 项逐个修**（缺合同字段、case_id 不符、status 谎报、引用的文件不存在、分子>分母），**warn 项逐条判断**（锚点缺失的条目要么补位置字段、要么移入 uncertainties）。修完重跑，直到 `ready=true`；确实无法处理的，要在 uncertainties 里写明原因。这份自检报告本身就是可核验记录，随产物一并保留。
 
 ## 异常处理
 
