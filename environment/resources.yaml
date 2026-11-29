@@ -1,5 +1,5 @@
 name: latex-writer
-version: 1.3.0
+version: 1.4.0
 entrypoint: ../SKILL.md
 bundle_root: ..
 description: >
@@ -57,3 +57,4 @@ runtime:
 
 changelog:
   - "1.2.0: --out 兼容目录或文件名，避免传文件路径时建出同名目录。"
+  - "1.4.0: 新增 resources/scripts/selfcheck.py 交付前自检（含 latex_artifacts 路径落地与编译状态一致性核对），SKILL 增加最后一步自检。"
