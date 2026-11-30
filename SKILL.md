@@ -73,6 +73,15 @@ description: 面向 LaTeX 写作与编译任务的 Agent Skill：从真实论文
 - 引用：`\cite` 键与 `.bib` 条目一一对应，正文引用与参考文献表排序/样式一致；`undefined citations` 必须修到收敛。
 - 模板：逐项补齐标题、作者、摘要、关键词等必填项，缺失项标 `[待作者确认]` 并写 uncertainties。
 
+源码写到 `/app/work/main.tex` 后，可先用内核把这张表直接算出来，不必逐个手数公式与表格：
+
+```bash
+O=/skills/weekly-skill/resources/scripts/latex_outline.py
+python3 "$O" outline --tex /app/work/main.tex --bib /app/work/refs.bib --out /app/work
+```
+
+它按源码顺序推演自动编号（`equation`/`align` 逐行计数，`\nonumber`/`\notag` 跳过，`\tag{}` 覆盖），逐表核对列格式与每行列数（含 `multicolumn` 跨度与 `*{3}{c}` 记法），把 `\cite` 键回查 `.bib`，列出模板必填项缺失，输出 `formula_table_check.json`（可直接并入 result.json）。**推演结果必须人工复核**：模板自定义的编号方式、`\begin{document}` 前的计数设置会让推演与实际编号有偏差，此时以真实编译为准；没有编译日志时把偏差写进 uncertainties，不要把推演值当编译证据。
+
 ### 第 4 步：编译—定位—回修闭环（编译得通）
 用 `resources/latex_playbook.md` 的错误分类表执行，禁止"看到第一条错误就停下"：
 1. 在 `/app/work` 以 `-interaction=nonstopmode -file-line-error` 调用实际引擎（pdflatex/xelatex/lualatex，按模板选择），完整输出写入 `/app/output/compile_log.txt`。
@@ -81,14 +90,15 @@ description: 面向 LaTeX 写作与编译任务的 Agent Skill：从真实论文
 4. 每次修复更新 `/app/output/changes.patch` 与 `revision_record`，并增量写回 `result.json`。
 5. 若环境确实缺宏包/字体/类文件且无法安装，不伪造成功：`status: partial`，保留最小可编译回退源码，写清缺失项与人工接管位置。
 
-`resources/scripts/tex_lint.py` 可在本步里替你跑重复动作，判断仍归你：
+编译日志写好后，可让内核做两件纯文本的机械活，判断仍归你：
+
 ```bash
 T=/skills/weekly-skill/resources/scripts/tex_lint.py
-python3 "$T" build --tex /app/work/main.tex --out /app/output   # 探测引擎并编译，自动跑 bibtex/biber，多轮收敛
-python3 "$T" log   --log /app/output/compile_log.txt --out /app/output  # 日志归因成 9 类错误，带 file:line 与修法
-python3 "$T" fix   --tex /app/work/main.tex --out /app/work    # 保守修复，产出 main.fixed.tex，需人工复核后再编译
+python3 "$T" log --log /app/output/compile_log.txt --out /app/output   # 归成 9 类错误，带 file:line、上下文与修法
+python3 "$T" fix --tex /app/work/main.tex --out /app/work              # 产出 main.fixed.tex，须复核后再用
 ```
-`build` 在没有 TeX 发行版的镜像里返回 `no_engine`，此时退回手工执行并在 `uncertainties` 写明；`log` 同一根因只保留首条，避免重复刷屏。
+
+`log` 同一根因只保留首条，避免刷屏；`fix` 只动确定性的语法问题（补环境、补花括号、补宏包），语义改动自己判断。**编译轮次受预算约束，不要为等一个装不上的发行版反复重试**：两轮不收敛就落盘 `partial`，把缺什么写进 uncertainties。
 
 ### 第 5 步：带计数的自检（复现得了）
 逐项核对 `resources/checklist.md`，把**计数**写进 `verification`：
@@ -115,7 +125,8 @@ python3 "$T" fix   --tex /app/work/main.tex --out /app/work    # 保守修复，
 ## 资源
 
 - `resources/latex_playbook.md`：编译命令、错误分类 → 根因 → 修复策略、引用收敛与复现清单模板。
-- `resources/scripts/tex_lint.py`：**执行内核**。`build` 真编译（探测引擎、自动 bibtex/biber、多轮收敛）；`log` 把编译日志归因成分类错误表；`fix` 保守自动修复；`check` 静态预检兜底；`labels` 导出 label-ref-cite 对照表。纯标准库。
+- `resources/scripts/tex_lint.py`：**执行内核**。`check` 静态预检（环境配对、花括号与 `$` 平衡、tabular 列数、悬空引用）；`fix` 保守自动修复；`labels` 导出 label-ref-cite 对照表；`log` 把编译日志归因成分类错误；`init` 落盘合同骨架。纯标准库，无 TeX 依赖。
+- `resources/scripts/latex_outline.py`：`outline` 从源码推演编译后的结构与编号——自动编号逐行推演、表格列格式与每行列数核对、cite 键回查 `.bib`、模板必填项缺失，直接产出 `formula_table_check.json` 与 `outline_report.md`。纯标准库。
 - `resources/checklist.md`：带计数的自检清单。
 - `resources/field_dict.md`：字段字典、锚点格式与 verification 计数项。
 - `resources/output_example.json`：输出结构示意（占位示例，非答案）。
