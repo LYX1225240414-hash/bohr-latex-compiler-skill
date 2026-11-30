@@ -1,19 +1,20 @@
 name: latex-writer
-version: 1.6.0
+version: 1.7.0
 entrypoint: ../SKILL.md
 bundle_root: ..
 description: >
-  LaTeX 写作与编译 Skill 的资源清单。执行内核为 resources/scripts/tex_lint.py：
-  init 落盘合同骨架；build 做真实编译闭环（探测引擎、自动 bibtex/biber、多轮收敛）；
-  log 把编译日志归因成分类错误表；check 做静态兜底；fix 做保守自动修复（补宏包/环境/骨架）；
-  labels 导出 label-ref-cite 对照表。镜像无 TeX 时 build 返回 no_engine，退回 check+fix。
+  LaTeX 写作与编译 Skill 的资源清单。两个内核，均纯标准库、不依赖 TeX：
+  latex_outline.py 的 outline 从源码推演编译后的公式编号、表格列数与列结构、cite 键解析、
+  模板必填项，直接产出 formula_table_check.json；
+  tex_lint.py 的 check 做静态预检、fix 做保守修复、log 把编译日志归因成分类错误、init 落盘骨架、
+  labels 导出 label-ref-cite 对照表。真编译仍由 Agent 按模板引擎执行，脚本不代劳。
 
 resources:
   - path: resources/scripts/tex_lint.py
     kind: executable
     runtime: python3
     entry: "python3 resources/scripts/tex_lint.py"
-    subcommands: [init, build, log, check, fix, labels]
+    subcommands: [init, log, check, fix, labels]
     requires: []          # 纯标准库，无需 LaTeX
     checks:
       errors: ["环境未闭合/嵌套不匹配", "花括号不平衡", "缺 documentclass/begin{document}",
@@ -28,6 +29,23 @@ resources:
     outputs_note: >
       tex_report.json 的 verification_hint 给出 compile_readiness / reference_integrity /
       label_uniqueness / structure_validity 四项计数口径。
+
+  - path: resources/scripts/latex_outline.py
+    kind: executable
+    runtime: python3
+    entry: "python3 resources/scripts/latex_outline.py outline --tex <main.tex> --bib <refs.bib> --out <dir>"
+    subcommands: [outline]
+    requires: []
+    checks:
+      equations: ["按源码顺序推演自动编号", "nonumber/notag 跳过", "tag{} 覆盖", "equation*/align* 记为无编号"]
+      tables: ["列格式串解析（l c r X p{} m{} b{} *{n}{} @{}）", "每行 & 数与 multicolumn 跨度核对", "规则线行不计为数据行"]
+      cites: ["cite 键回查 .bib", "悬空 ref 检出", "模板必填项缺失"]
+    inputs: ["/app/work/main.tex", "可选 --bib /app/work/refs.bib"]
+    outputs: ["/app/work/formula_table_check.json", "/app/work/outline_report.json", "/app/work/outline_report.md"]
+    outputs_note: >
+      formula_table_check.json 是可直接并入 result.json 的数组，元素形如
+      {item, kind(equation/table/ref/cite/template_field), intended, actual, consistent, anchor}。
+      编号为静态推演值，非编译证据：模板自定义编号或导言区计数设置会造成偏差，须以真实编译为准。
 
   - path: resources/latex_playbook.md
     kind: doc
@@ -64,3 +82,4 @@ changelog:
   - "1.4.0: 新增 selfcheck.py 交付前自检（已于 1.6.0 移除）。"
   - "1.5.0: 内核新增 build（真编译闭环，自动 bibtex/biber、多轮收敛）、log（日志归因 9 类错误）、fix（保守自动修复）。"
   - "1.6.0: SKILL 恢复 v4 高分骨架（第 4 步编译闭环原文保留），仅在步骤末尾追加 tex_lint build/log/fix 调用说明。"
+  - "1.7.0: 新增 latex_outline.py（outline 推演编号/列数/cite/必填项，直出 formula_table_check）；撤掉 SKILL 中指向 build 的调用说明——镜像无 TeX 且执行预算 900 秒，指向跑不通的命令会让 Agent 空转。"
