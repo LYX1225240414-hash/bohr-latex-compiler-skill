@@ -1,18 +1,19 @@
 name: latex-writer
-version: 1.4.0
+version: 1.5.0
 entrypoint: ../SKILL.md
 bundle_root: ..
 description: >
-  LaTeX 写作与编译 Skill 的资源清单。执行内核为 resources/scripts/tex_lint.py，
-  init 先落盘合同骨架；在无 LaTeX 发行版的沙箱里做静态检查，
-  把多数编译错误在真编译前就消掉。
+  LaTeX 写作与编译 Skill 的资源清单。执行内核为 resources/scripts/tex_lint.py：
+  init 落盘合同骨架；build 做真实编译闭环（探测引擎、自动 bibtex/biber、多轮收敛）；
+  log 把编译日志归因成分类错误表；check 做静态兜底；fix 做保守自动修复（补宏包/环境/骨架）；
+  labels 导出 label-ref-cite 对照表。镜像无 TeX 时 build 返回 no_engine，退回 check+fix。
 
 resources:
   - path: resources/scripts/tex_lint.py
     kind: executable
     runtime: python3
     entry: "python3 resources/scripts/tex_lint.py"
-    subcommands: [check, labels]
+    subcommands: [init, build, log, check, fix, labels]
     requires: []          # 纯标准库，无需 LaTeX
     checks:
       errors: ["环境未闭合/嵌套不匹配", "花括号不平衡", "缺 documentclass/begin{document}",
@@ -20,7 +21,10 @@ resources:
       warnings: ["行内 $ 未闭合", "悬空 ref", "特殊字符未转义", "中文缺 ctex/xeCJK"]
       infos: ["未使用的 label", "includegraphics 路径"]
     inputs: ["/app/work/main.tex", "可选 --bib /app/work/refs.bib"]
-    outputs: ["/app/work/tex_report.json", "/app/work/tex_report.md"]
+    outputs: ["/app/work/tex_report.json", "/app/work/tex_report.md",
+              "/app/output/build_report.json", "/app/output/compile_log.txt",
+              "/app/output/log_report.json", "/app/output/log_report.md",
+              "/app/work/fix_report.json"]
     outputs_note: >
       tex_report.json 的 verification_hint 给出 compile_readiness / reference_integrity /
       label_uniqueness / structure_validity 四项计数口径。
