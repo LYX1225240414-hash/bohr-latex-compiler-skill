@@ -1,5 +1,5 @@
 name: latex-writer
-version: 1.5.0
+version: 1.6.0
 entrypoint: ../SKILL.md
 bundle_root: ..
 description: >
@@ -61,4 +61,6 @@ runtime:
 
 changelog:
   - "1.2.0: --out 兼容目录或文件名，避免传文件路径时建出同名目录。"
-  - "1.4.0: 新增 resources/scripts/selfcheck.py 交付前自检（含 latex_artifacts 路径落地与编译状态一致性核对），SKILL 增加最后一步自检。"
+  - "1.4.0: 新增 selfcheck.py 交付前自检（已于 1.6.0 移除）。"
+  - "1.5.0: 内核新增 build（真编译闭环，自动 bibtex/biber、多轮收敛）、log（日志归因 9 类错误）、fix（保守自动修复）。"
+  - "1.6.0: SKILL 恢复 v4 高分骨架（第 4 步编译闭环原文保留），仅在步骤末尾追加 tex_lint build/log/fix 调用说明。"
