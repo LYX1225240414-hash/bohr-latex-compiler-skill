@@ -6,19 +6,11 @@ description: 面向 LaTeX 写作与编译任务的 Agent Skill：从真实论文
 
 ---
 
-
-
 # LaTeX 写作与编译：交得出可编译、可回改、可复现的源码
-
-
 
 把材料变成**能在指定模板下真正编译通过、能被别人接着改、并能按记录复现**的 LaTeX 产物，而不是一段看起来正确的片段或一份预制答案。本 Skill 锁定题面要求的四件事：**编译得通**、**改得对**、**交得可用**、**复现得了**；并让每一步都有来源锚点与回修记录。
 
-
-
 ## 何时使用
-
-
 
 - 根据科研材料撰写、改写、校对 LaTeX 段落、公式、表格、引用或结构化写作产物。
 
@@ -28,33 +20,31 @@ description: 面向 LaTeX 写作与编译任务的 Agent Skill：从真实论文
 
 - 需要交付可编辑源码、编译日志、版本记录和逐条可回查的证据台账。
 
-
-
 不适用：无原始材料、要求编造论文数据或评测成绩、只需一句话大纲的场景。
 
+## 执行内核（编译闭环由脚本跑，判断由你做）
 
-
-
-## 执行内核（先落盘合同骨架，再编译修复；脚本只辅助，不替你判断）
-
-`resources/scripts/tex_lint.py` 是纯标准库、离线可跑的静态预检内核。按顺序调用，Agent 负责写源码、编译与解读：
+`resources/scripts/tex_lint.py` 是纯标准库、离线可跑的内核，六个子命令覆盖「骨架 → 预检 → 真编译 → 日志归因 → 保守修复」：
 
 ```bash
 T=/skills/weekly-skill/resources/scripts/tex_lint.py
-python3 "$T" init    --case /input/case.json --out /app/output
-python3 "$T" check   --tex /app/work/main.tex --bib /app/work/refs.bib --out /app/work
-python3 "$T" labels  --tex /app/work/main.tex --bib /app/work/refs.bib
+python3 "$T" init  --case /input/case.json --out /app/output
+python3 "$T" build --tex /app/work/main.tex --out /app/output      # 有 TeX 时：真编译 + 自动跑 bibtex/biber + 多轮收敛
+python3 "$T" log   --log /app/work/main.log   --out /app/output     # 把日志变成分类错误表（含根因与修法）
+python3 "$T" check --tex /app/work/main.tex --bib /app/work/refs.bib --out /app/work
+python3 "$T" fix   --tex /app/work/main.tex --out /app/work        # 保守自动修复，产出 *.fixed.tex + fix_report
+python3 "$T" labels --tex /app/work/main.tex --bib /app/work/refs.bib
 ```
 
-- `init` 读真实 `case.json`，原样回填 `case_id` 与 `output_contract` 全部字段，先写 `status: partial` 的 `result.json` 骨架；**空占位不是答案**，后续必须按正文流程填实。
-- `check` 在无 LaTeX 环境时也能静态检出环境未闭合、花括号失衡、tabular 列数不符、重复 `\label`、悬空 `\cite`/`
-ef`、中文缺 ctex；`labels` 导出引用对照表。静态通过并不等于编译通过，**没有真实编译日志就不能写 `compile_success: pass`**。
-- 静态告警需人工判读：模板专用命令、第三方宏包命令可能误报；只有确认是真错误才改动源码，误报写进 `change_log`，不要为了消警删除模板必填项。
-- 脚本不可用或输入无 `.tex` 时，按正文流程手工产出同样字段，`status: partial` 并在 `uncertainties` 写明降级原因；不得编造脚本输出或编译日志。
+- `init` 原样回填 `case_id` 与 `output_contract` 全部字段，先写 `status: partial` 骨架；空占位不是答案，后续必须填实。
+- `build` 自动探测 xelatex/pdflatex/lualatex，带 `-file-line-error -interaction=nonstopmode` 编译；第一轮若发现 `.aux` 有 `\bibdata` 而 `.bbl` 缺失，自动跑一次 bibtex/biber 再续编译；按「exit=0 且无 Rerun 且无未定义引用/文献」判收敛，最多 `--rounds` 轮。产物：`compile_log.txt` + `build_report.json`（每轮 exit、错误数、first_error）。**镜像无 TeX 时它返回 `status: no_engine`，不会伪造编译结果**。
+- `log` 把日志分成 `missing_package` / `undefined_control_sequence` / `undefined_ref` / `undefined_cite` / `structure` / `math` / `table` / `font` / `overfull`，每条带 `file:line`、上下文行与修法提示，同一根因只留第一条；输出 `log_report.json` + `log_report.md`。
+- `check` 静态兜底：环境未闭合、花括号失衡、tabular 列数不符、重复 `\label`、悬空 `\cite`/`\ref`、中文缺 ctex。**静态通过 ≠ 编译通过**，没有真实日志不能写 `compile_success: pass`。
+- `fix` 只做改了一定不会错的事：补 `\documentclass`/document 骨架、补缺的 `\end`、少量未闭合花括号、按源码实际用到的宏命令补 `\usepackage`（booktabs/graphicx/multirow/xurl/xcolor/siunitx/amssymb/mhchem）、含中文补 ctex。不动措辞、不动 tabular 的 `&` 数、不删注释——那些要你判断。每处改动写进 `fix_report.json`。
+- 静态告警要人工判读：模板专用命令、第三方宏包命令可能误报；只有确认是真错误才改源码，误报写进 `change_log`，不要为了消警删模板必填项。
+- 脚本不可用或无 `.tex` 时，手工产出同样字段，`status: partial` 并在 `uncertainties` 写明降级原因；不得编造脚本输出或编译日志。
 
 ## 运行环境与输出路径（重要）
-
-
 
 - 平台把本 Skill 安装到 `/skills/weekly-skill`，并用固定的 3 个案例运行。先读真实输入 `/input/case.json` 与 `/input/task.md`；`case.json` 可能含 `case_id`、`output_contract`、材料路径、模板路径与目标约束。**以实际字段为准，不从题目标签、文件名或示例推断材料内容**。
 
@@ -72,19 +62,11 @@ ef`、中文缺 ctex；`labels` 导出引用对照表。静态通过并不等于
 
 - 资源限制：最多 50 个 UTF-8 文本文件、单文件 ≤500KB、总计 ≤2MB、无符号链接。
 
-
-
 ## 输入输出
-
-
 
 输入：任务说明与科研材料（文件或路径）、目标模板/类文件、导言区或既有 `.tex`、`.bib`、图片与字体说明；可选约束：目标期刊、语言、编译引擎、禁止改动项。
 
-
-
 输出 `result.json` 字段如下（`output_contract` 优先）：
-
-
 
 | 字段 | 要求 |
 
@@ -116,27 +98,23 @@ ef`、中文缺 ctex；`labels` 导出引用对照表。静态通过并不等于
 
 | change_log | 自检回修记录：问题、修正、位置、按时间顺序 |
 
-
-
 **锚点格式**：`p<页>:<段>`、`<章节>:<段>`、`eq<号>`、`tab<号>`、`fig<号>`、`tex:<文件:行>`、`bib:<键>`、`log:<行号或片段>`，必须指向输入材料或真实编译日志中的位置。
-
-
 
 ## 工作流
 
-
-
 ### 第 0 步：落盘骨架（先保底）
 
-读 `/input/case.json` 与 `/input/task.md`，确认 `case_id`、`output_contract`、材料与模板路径；在 `/app/work` 建工作副本，立即向 `/app/output/result.json` 写入 `case_id`、`status: partial`、各字段空数组的骨架，后续逐段增量更新。先写出一份最小可编译骨架 `.tex` 再逐步填充，避免超时只留下空结果。
+读 `/input/case.json` 与 `/input/task.md`，确认 `case_id`、`output_contract`、材料与模板路径；在 `/app/work` 建工作副本，然后**先跑内核落盘骨架**，不要手写 JSON：
 
+```bash
+python3 /skills/weekly-skill/resources/scripts/tex_lint.py init --case /input/case.json --out /app/output
+```
 
+骨架写好后先出一份最小可编译的 `.tex`（导言区 + document 环境 + 一节占位）再逐步填充，避免超时只剩空结果。
 
 ### 第 1 步：确认输入边界与规则表
 
 打开全部实际材料（论文正文、表格、图片说明、模板、`.cls`/`.sty`、`.bib`），**不靠文件名或领域标签猜内容**；记录 `sources`。从任务说明抽取目标模板、文体、语言、必须改动点、禁止改动项、输出字段，形成规则表并在每步重读。缺文件 → `status: unable` 并写明具体路径；扫描页可尝试 OCR，失败写入 uncertainties。
-
-
 
 ### 第 2 步：源码结构与宏包规划（交得可用）
 
@@ -150,8 +128,6 @@ ef`、中文缺 ctex；`labels` 导出引用对照表。静态通过并不等于
 
 - 每段正文附来源锚点；事实、数字、单位、限定词、否定关系原样保留，不新增材料外事实。
 
-
-
 ### 第 3 步：内容改写与"改得对"核对
 
 逐块生成或修改 LaTeX 源码，同时填 `formula_table_check`：
@@ -164,29 +140,23 @@ ef`、中文缺 ctex；`labels` 导出引用对照表。静态通过并不等于
 
 - 模板：逐项补齐标题、作者、摘要、关键词等必填项，缺失项标 `[待作者确认]` 并写 uncertainties。
 
+### 第 4 步：编译—归因—回修闭环（编译得通）
 
+**不要靠肉眼读日志，也不要在第一条报错处停下。** 统一走 `build → log → 改 → 再 build`：
 
-### 第 4 步：编译—定位—回修闭环（编译得通）
-
-用 `resources/latex_playbook.md` 的错误分类表执行，禁止"看到第一条错误就停下"：
-
-1. 在 `/app/work` 以 `-interaction=nonstopmode -file-line-error` 调用实际引擎（pdflatex/xelatex/lualatex，按模板选择），完整输出写入 `/app/output/compile_log.txt`。
-
-2. 对每条错误记录 `file:line`、原始报错、**根因**与修复动作；按根因分类（宏包缺失、命令未定义、参数失控、文件缺失、字体缺失、引用/编号未收敛、表格溢出、模板冲突、权限）逐条处理，一条修复后可引发后续错误，需重新编译继续查。
-
-3. 交叉引用与参考文献按引擎要求重复 2–3 遍直到 `\ref`/`\cite` 全部解析、`Rerun` 提示消失；把每轮退出码与轮次写入 `compile_diagnosis.passes`。
-
-4. 每次修复更新 `/app/output/changes.patch` 与 `revision_record`，并增量写回 `result.json`。
-
-5. 若环境确实缺宏包/字体/类文件且无法安装，不伪造成功：`status: partial`，保留最小可编译回退源码，写清缺失项与人工接管位置。
-
-
+1. `build` 跑一轮，看 `build_report.json` 的 `status`：
+   - `no_engine` → 转静态路线：`check` 出清单 → `fix` 产出 `main.fixed.tex` → 再 `check` 到 0 错误。此时 `compile_success` 只能写 `na`（或 `pass` 但必须附静态证据），并在 `uncertainties` 写明「镜像无 TeX，未做真实编译」，**绝不可写"编译通过"**。
+   - `failed` / 未收敛 → 进第 2 条。
+2. `log` 把日志变成分类错误表。按 `missing_package` → `undefined_control_sequence` → `structure` → `math` → `table` → `font` 顺序修，**一次只修根因，修完重编译**；同一根因后面的报错多是级联，不要逐条硬改。
+3. 每轮把 `round / problem / fix / file_line / recompiled / result` 追加进 `revision_record`，每轮 exit 与错误数写进 `compile_diagnosis.passes`；`converged` 只在「exit=0 且无 Rerun 且无未定义引用/文献」时为 true。
+4. 引用与参考文献要收敛到 0 个 undefined：`build` 已自动跑 bibtex/biber 与多轮，仍失败就用 `labels` 对照表定位具体键。
+5. 真缺宏包/字体/类文件且装不上：不伪造成功——`status: partial`，保留最小可编译回退源码，写清缺失项与人工接管位置。
 
 ### 第 5 步：带计数的自检（复现得了）
 
 逐项核对 `resources/checklist.md`，把**计数**写进 `verification`：
 
-- `compile_success`：最终轮次 exit code 与日志证据；`error_root_cause`：已定位根因的错误数 / 错误总数；
+- `compile_success`：最终轮次 exit code 与 `build_report.json` 证据；`error_root_cause`：`log_report.json` 中已定位根因的错误数 / 错误总数；
 
 - `formula_numbering` / `table_width` / `citation_ref_convergence` / `template_required_fields`：通过项 / 检查项，附抽查片段；
 
@@ -194,17 +164,11 @@ ef`、中文缺 ctex；`labels` 导出引用对照表。静态通过并不等于
 
 失败项回到第 3–4 步修正并记入 `change_log`；仍无法解决则保留 `partial`，不得把失败写成通过。
 
-
-
 ### 第 6 步：交付与复核
 
 写出 `/app/output/result.json` 与全部可编辑产物，确认：`case_id` 已回填、`output_contract` 字段齐全、`latex_artifacts` 中路径真实存在、`build_manifest` 记录引擎/模板/宏包/字体/命令与轮次、`uncertainties` 与 `change_log` 如实填写。最终答复只做简要说明，详细证据留在产物中。
 
-
-
 ## 异常处理
-
-
 
 | 情况 | 处理 |
 
@@ -224,11 +188,7 @@ ef`、中文缺 ctex；`labels` 导出引用对照表。静态通过并不等于
 
 | 权限不足/超时 | 写明失败路径与已完成部分，尽早落盘 partial，不编造编译日志 |
 
-
-
 ## 资源
-
-
 
 - `resources/latex_playbook.md`：编译命令、错误分类 → 根因 → 修复策略、引用收敛与复现清单模板。
 
@@ -240,11 +200,7 @@ ef`、中文缺 ctex；`labels` 导出引用对照表。静态通过并不等于
 
 - `examples/README.md`：最小调用示例（示意）。
 
-
-
 ## 最小示例
-
-
 
 见 `examples/README.md`。示意输出仅展示字段结构，不代表任何真实科研案例的源码或评测结果。
 
